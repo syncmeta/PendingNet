@@ -8,6 +8,7 @@ app="${1:?usage: scripts/sign-macos-development.sh /path/to/PendingNet.app}"
 identity="${PENDINGNET_SIGN_IDENTITY:--}"
 sparkle="$app/Contents/Frameworks/Sparkle.framework"
 profile="${PENDINGNET_PROVISION_PROFILE:-}"
+control="$app/Contents/PlugIns/PendingNetControlsMac.appex"
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 entitlements_src="$root/app/SBTally/PendingNet.entitlements"
 
@@ -52,6 +53,10 @@ if test "$identity" = "-"; then
   find "$app/Contents/MacOS" -type f -name '*.dylib' -print | while IFS= read -r library; do
     /usr/bin/codesign --force --sign - "$library"
   done
+  if test -d "$control"; then
+    find "$control/Contents/MacOS" -type f -name '*.dylib' -exec /usr/bin/codesign --force --sign - {} \;
+    /usr/bin/codesign --force --sign - "$control"
+  fi
   /usr/bin/codesign --force --sign - \
     --identifier com.pendingname.pendingnet \
     --requirements '=designated => identifier "com.pendingname.pendingnet"' \
@@ -78,6 +83,18 @@ else
   done
   if test -n "$profile"; then
     prepare_entitlements
+    if test -d "$control"; then
+      control_entitlements=$(mktemp)
+      trap 'rm -f "$control_entitlements"' EXIT
+      sed -e "s/[$](TeamIdentifierPrefix)/$team./g" "$root/app/RelayControls/macOS.entitlements" > "$control_entitlements"
+      find "$control/Contents/MacOS" -type f -name '*.dylib' -print | while IFS= read -r library; do
+        /usr/bin/codesign --force --sign "$identity" --options runtime --timestamp "$library"
+      done
+      /usr/bin/codesign --force --sign "$identity" --options runtime --timestamp \
+        --entitlements "$control_entitlements" "$control"
+      rm -f "$control_entitlements"
+      trap - EXIT
+    fi
     /usr/bin/codesign --force --sign "$identity" --options runtime --timestamp \
       --identifier com.pendingname.pendingnet --entitlements "$expanded" "$app"
     rm -f "$expanded"

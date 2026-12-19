@@ -1,0 +1,12 @@
+[Unit]
+Description=PendingNet IP Relay with TLS raw public key authentication
+
+[Socket]
+ListenStream=0.0.0.0:19445
+Accept=yes
+MaxConnections=64
+MaxConnectionsPerSource=12
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

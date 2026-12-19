@@ -7,20 +7,68 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.3.46"
-    CURRENT_PROJECT_VERSION: "348"
+    MARKETING_VERSION: "0.3.47"
+    CURRENT_PROJECT_VERSION: "363"
     GENERATE_INFOPLIST_FILE: "YES"
 packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.9.2
+targetTemplates:
+  PendingNetMacBase:
+    type: application
+    platform: macOS
+    sources:
+      - path: RelayControls/RelayToggleIntent.swift
+      - path: RelayControls/RelayControlState.swift
+      - path: RelayControls/Assets.xcassets
+      - path: Relay
+        excludes: [RelayButtonStyle.swift]
+      - path: PendingUI/PendingNetTheme.swift
+      - path: PendingUI/PendingConnectionCard.swift
+      - path: PendingUI/PendingToast.swift
+      - path: PendingUI/PendingPasteImport.swift
+      - path: SBTally/Assets.xcassets
+      - path: SBTally/PendingNetNavigation.swift
+      - path: PendingUI
+        includes: ["*.lproj/**"]
+      - path: SBTallyCore/Sources/SBTallyCore/PendingNetRelayConfiguration.swift
+      - path: SBTallyCore/Sources/SBTallyCore/PendingNetTCPProbe.swift
+      - path: PendingNetIOS/PrivacyInfo.xcprivacy
+      - path: PendingNet.icon
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pendingname.pendingnet
+        PRODUCT_NAME: PendingNet
+        ASSETCATALOG_COMPILER_APPICON_NAME: PendingNet
+        DEVELOPMENT_TEAM: M42BKJN82S
+        CODE_SIGN_STYLE: Automatic
+      configs:
+        Release:
+          ARCHS: "arm64 x86_64"
+          ONLY_ACTIVE_ARCH: "NO"
+    dependencies:
+      - sdk: NetworkExtension.framework
+      - target: PendingNetControlsMac
+        embed: true
 targets:
   PendingNetIOS:
     type: application
     platform: iOS
     sources:
+      - path: RelayControls/RelayToggleIntent.swift
+      - path: RelayControls/RelayControlState.swift
+      - path: RelayControls/Assets.xcassets
       - path: Relay
+        excludes: [RelayButtonStyle.swift]
+      - path: PendingUI/PendingNetTheme.swift
+      - path: PendingUI/PendingConnectionCard.swift
+      - path: PendingUI/PendingToast.swift
+      - path: PendingUI/PendingPasteImport.swift
+      - path: PendingUI
+        includes: ["*.lproj/**"]
       - path: SBTallyCore/Sources/SBTallyCore/PendingNetRelayConfiguration.swift
+      - path: SBTallyCore/Sources/SBTallyCore/PendingNetTCPProbe.swift
       - path: PendingNetIOS/PrivacyInfo.xcprivacy
       - path: PendingNet.icon
     info:
@@ -51,6 +99,8 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
     dependencies:
       - sdk: NetworkExtension.framework
+      - target: PendingNetControlsIOS
+        embed: true
     postBuildScripts:
       - name: Verify bundled version
         inputFiles:
@@ -64,19 +114,15 @@ targets:
             exit 1
           fi
   PendingNet:
-    type: application
-    platform: macOS
-    sources:
-      - path: Relay
-      - path: SBTallyCore/Sources/SBTallyCore/PendingNetRelayConfiguration.swift
-      - path: PendingNetIOS/PrivacyInfo.xcprivacy
-      - path: PendingNet.icon
+    templates: [PendingNetMacBase]
     entitlements:
       path: SBTally/PendingNet.entitlements
       properties:
         com.apple.developer.networking.networkextension:
           - relay
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)com.pendingname.pendingnet
+        com.apple.security.application-groups:
+          - $(TeamIdentifierPrefix)com.pendingname.pendingnet.control
         keychain-access-groups:
           - $(AppIdentifierPrefix)com.pendingname.pendingnet
     info:
@@ -94,19 +140,92 @@ targets:
         SUEnableSystemProfiling: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.pendingname.pendingnet
-        PRODUCT_NAME: PendingNet
-        ASSETCATALOG_COMPILER_APPICON_NAME: PendingNet
-        MARKETING_VERSION: 0.3.46
-        CURRENT_PROJECT_VERSION: 348
         PENDINGNET_UPDATE_FEED_URL: https://updates.pendingname.com/pendingnet/appcast.xml
+    dependencies:
+      - package: Sparkle
+        product: Sparkle
+  PendingNetMacTestFlight:
+    templates: [PendingNetMacBase]
+    entitlements:
+      path: RelayControls/PendingNetMacTestFlight.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.developer.networking.networkextension:
+          - relay
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)com.pendingname.pendingnet
+        com.apple.security.application-groups:
+          - $(TeamIdentifierPrefix)com.pendingname.pendingnet.control
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.pendingname.pendingnet
+    info:
+      path: RelayControls/PendingNetMacTestFlight-Info.plist
+      properties:
+        CFBundleDisplayName: PendingNet
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.utilities
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PENDINGNET_APP_STORE"
+  PendingNetControlsIOS:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: RelayControls
+        includes: ["*.swift"]
+      - path: RelayControls/Assets.xcassets
+    info:
+      path: RelayControls/Info-iOS.plist
+      properties:
+        CFBundleDisplayName: PendingNet
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: RelayControls/iOS.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.pendingname.pendingnet
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pendingname.pendingnet.controls
         DEVELOPMENT_TEAM: M42BKJN82S
         CODE_SIGN_STYLE: Automatic
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PENDINGNET_CONTROL_EXTENSION"
+  PendingNetControlsMac:
+    type: app-extension
+    platform: macOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: RelayControls
+        includes: ["*.swift"]
+      - path: RelayControls/Assets.xcassets
+    info:
+      path: RelayControls/Info-macOS.plist
+      properties:
+        CFBundleDisplayName: PendingNet
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: RelayControls/macOS.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - $(TeamIdentifierPrefix)com.pendingname.pendingnet.control
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pendingname.pendingnet.controls
+        DEVELOPMENT_TEAM: M42BKJN82S
+        CODE_SIGN_STYLE: Automatic
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PENDINGNET_CONTROL_EXTENSION"
       configs:
         Release:
           ARCHS: "arm64 x86_64"
           ONLY_ACTIVE_ARCH: "NO"
-    dependencies:
-      - sdk: NetworkExtension.framework
-      - package: Sparkle
-        product: Sparkle

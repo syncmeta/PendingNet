@@ -59,4 +59,46 @@ final class PendingNetRelayConfigurationTests: XCTestCase {
         XCTAssertThrowsError(try RelayRules.parse("regexp:only", mode: .block))
         XCTAssertThrowsError(try RelayRules.parse("bad..domain", mode: .allow))
     }
+
+    func testWhitelistRemovesOnlyRulesCoveredByAnExistingDomain() throws {
+        let text = """
+        example.org
+        nested.api.example.org
+        full:example.org
+        full:cdn.nested.api.example.org
+        full:api.other.org
+        full:deep.api.other.org
+        full:notexample.org
+        full:example.org.test
+        """
+        XCTAssertEqual(try RelayRules.parse(text, mode: .allow), RelayRules(
+            exclude: ["example.org"],
+            excludeExact: ["api.other.org", "deep.api.other.org", "example.org.test", "notexample.org"]
+        ))
+        XCTAssertEqual(try RelayRules.parse("full:example.org", mode: .allow),
+                       RelayRules(excludeExact: ["example.org"]))
+    }
+
+    func testCompactWhitelistPreservesSuffixesAndRejectsUnsupportedRows() throws {
+        let text = """
+        # Mainland apps
+        DOMAIN-SUFFIX, EXAMPLE.org, DIRECT
+        DOMAIN-SUFFIX,cdn.example.org,DIRECT
+        DOMAIN-SUFFIX,other.example,DIRECT
+        """
+        XCTAssertEqual(try RelayRules.parseCompactWhitelist(text),
+                       RelayRules(exclude: ["example.org", "other.example"]))
+        for invalid in [
+            "# Empty",
+            "example.org",
+            "DOMAIN,api.example.org,DIRECT",
+            "DOMAIN-KEYWORD,example,DIRECT",
+            "DOMAIN-SUFFIX,example.org,PROXY",
+            "DOMAIN-SUFFIX,example.org,DIRECT,no-resolve",
+            "DOMAIN-SUFFIX,,DIRECT",
+            "DOMAIN-SUFFIX,full:example.org,DIRECT"
+        ] {
+            XCTAssertThrowsError(try RelayRules.parseCompactWhitelist(invalid), invalid)
+        }
+    }
 }

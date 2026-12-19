@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+  <g id="Guides">
+    <line id="Baseline-S" x1="263" x2="3036" y1="696" y2="696" stroke="#27AAE1"/>
+    <line id="Capline-S" x1="263" x2="3036" y1="625.541" y2="625.541" stroke="#27AAE1"/>
+    <line id="Baseline-M" x1="263" x2="3036" y1="1126" y2="1126" stroke="#27AAE1"/>
+    <line id="Capline-M" x1="263" x2="3036" y1="1055.54" y2="1055.54" stroke="#27AAE1"/>
+    <line id="Baseline-L" x1="263" x2="3036" y1="1556" y2="1556" stroke="#27AAE1"/>
+    <line id="Capline-L" x1="263" x2="3036" y1="1485.54" y2="1485.54" stroke="#27AAE1"/>
+    <line id="left-margin-Regular-M" x1="1390" x2="1390" y1="1031" y2="1150" stroke="#00AEEF"/>
+    <line id="right-margin-Regular-M" x1="1499" x2="1499" y1="1031" y2="1150" stroke="#00AEEF"/>
+  </g>
+  <g id="Symbols">
+    <g id="Regular-M" transform="translate(1390 1126)">
+      <!-- Original PendingNet app icon artwork, with monochrome system tint. -->
+      <g transform="matrix(0.24475 0 0 0.24475 -45.7125 -133.8375)">
+    <path fill="#000000" stroke="#000000" stroke-width="19.0" stroke-linejoin="round" stroke-linecap="round" d="M578.46,391.56c-11.37-3.12-13.87-12.29-12.59-23.08.69-5.79,2.82-11.31,6.12-16.12l47.38-68.88-102.22,55.8c-13.4,7.62-30.43,2.95-38.06-10.45-7.62-13.4-2.95-30.43,10.45-38.06l102.22-55.8-81.98-11.43c-14.86-4.08-23.6-19.44-19.53-34.31,4.08-14.87,19.44-23.6,34.31-19.53l120.03,21.89c29.73,8.16,47.21,38.88,39.04,68.61l-61.48,112.09c-.25.46-.45.95-.61,1.46-4.56,14.4-24.61,22.91-39.22,18.9l-3.86-1.09Z"/>
+    <circle fill="#000000" cx="407.66" cy="374.37" r="36.74"/>
+
+    <path fill="#000000" stroke="#000000" stroke-width="14.94" stroke-linejoin="round" stroke-linecap="round" d="M180.12,440.06c10.9-1.78,21.18,5.62,22.96,16.52l-17.13,73.02,49.83-48.02c6.44-8.97,18.95-11.01,27.91-4.55,8.97,6.44,11.01,18.95,4.55,27.91l-49.83,48.02,51.03-8.33c10.9-1.78,21.18,5.62,22.96,16.52s-5.62,21.18-16.52,22.96l-78.95,12.88c-21.8,3.56-42.36-11.23-45.92-33.03l12.56-100.94c-1.78-10.9,5.62-21.18,16.52-22.96h.03Z"/>
+    <circle fill="#000000" cx="324.33" cy="436.51" r="31.66"/>
+
+      </g>
+    </g>
+  </g>
+</svg>

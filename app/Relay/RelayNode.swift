@@ -7,6 +7,7 @@ struct RelayNode: Identifiable, Codable {
     let http3: URL?
     let http2: URL?
     let headers: [String: String]
+    let rawPublicKeys: [Data]?
     let allowToggle: Bool
     let customMode: RelayMode?
 
@@ -17,8 +18,19 @@ struct RelayNode: Identifiable, Codable {
         http3 = config.http3
         http2 = config.http2
         headers = config.headers
+        rawPublicKeys = config.rawPublicKeys
         allowToggle = config.allowToggle
         customMode = config.rules.count > 0 ? config.rules.mode : nil
+    }
+
+    func matches(_ configuration: PendingNetRelayConfiguration) -> Bool {
+        guard http3 == configuration.http3, http2 == configuration.http2,
+              headers == configuration.headers, rawPublicKeys == configuration.rawPublicKeys, allowToggle == configuration.allowToggle else { return false }
+        if configuration.rules.count == 0 { return customMode == nil }
+        guard customMode == configuration.rules.mode,
+              let data = try? Data(contentsOf: rulesURL),
+              let rules = try? JSONDecoder().decode(RelayRules.self, from: data) else { return false }
+        return rules == configuration.rules
     }
 
     private static var query: [String: Any] {
@@ -81,8 +93,8 @@ struct RelayNode: Identifiable, Codable {
     }
 
     // User-provided routing scopes stay local. Never substitute a downloaded list for one.
-    func rules(_ mode: RelayMode, refresh: Bool) async throws -> RelayRules {
-        guard let resource = mode.resource else { return RelayRules() }
+    func rules(_ mode: RelayMode, refresh: Bool) async throws -> (rules: RelayRules, saveCache: (() throws -> Void)?) {
+        guard mode != .global else { return (RelayRules(), nil) }
         if mode == customMode {
             guard let data = try? Data(contentsOf: rulesURL) else {
                 throw NSError(domain: "PendingNet", code: 1, userInfo: [
@@ -91,17 +103,37 @@ struct RelayNode: Identifiable, Codable {
             }
             let rules = try JSONDecoder().decode(RelayRules.self, from: data)
             guard rules.mode == mode else { throw PendingNetRelayConfiguration.Invalid.domain }
-            return rules
+            return (rules, nil)
         }
-        let file = try Self.directory.appendingPathComponent(resource + ".txt")
+        let compact = mode == .allow
+        let file = try Self.directory.appendingPathComponent(compact ? "compact-direct.list" : "gfw.txt")
+        let parse: (String) throws -> RelayRules = compact
+            ? RelayRules.parseCompactWhitelist
+            : { try RelayRules.parse($0, mode: .block) }
         if !refresh, let cache = try? String(contentsOf: file, encoding: .utf8),
-           let rules = try? RelayRules.parse(cache, mode: mode) { return rules }
-        let url = URL(string: "https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/\(resource).txt")!
-        let (data, response) = try await URLSession.shared.data(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 5_000_000,
-              let text = String(data: data, encoding: .utf8) else { throw URLError(.badServerResponse) }
-        let rules = try RelayRules.parse(text, mode: mode)
-        try data.write(to: file, options: .atomic)
-        return rules
+           let rules = try? parse(cache) {
+            return (rules, nil)
+        }
+
+        let urls = compact ? [
+            URL(string: "https://raw.githubusercontent.com/Clash-FX/cn-apps-direct-domains/main/apps-direct-domains.list")!,
+            URL(string: "https://cdn.jsdelivr.net/gh/Clash-FX/cn-apps-direct-domains@main/apps-direct-domains.list")!
+        ] : [
+            URL(string: "https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/gfw.txt")!
+        ]
+        var lastError: Error = URLError(.badServerResponse)
+        for url in urls {
+            do {
+                let (data, response) = try await URLSession.shared.data(from: url)
+                guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 5_000_000,
+                      let text = String(data: data, encoding: .utf8) else { throw URLError(.badServerResponse) }
+                let rules = try parse(text)
+                return (rules, { try data.write(to: file, options: .atomic) })
+            } catch {
+                try Task.checkCancellation()
+                lastError = error
+            }
+        }
+        throw lastError
     }
 }

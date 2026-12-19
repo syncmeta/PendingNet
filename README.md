@@ -8,10 +8,12 @@ macOS 14 和 iOS 17 起可使用的 Apple Network Relay 控制面板。当前源
 ## 使用中继
 
 - **服务端**　按 [Envoy 中继说明](deploy/relay/README.md) 部署。下方旧协议安装命令不创建中继。
-- **添加节点**　导入可信的未签名单中继 `.mobileconfig`，或填写 HTTP/3、HTTP/2 中至少一个 HTTPS 地址和完整的 Authorization 值。直接导入 App 即可，无需重复安装到系统设置。旧协议链接不能直接导入。
+- **添加节点**　点击“导入”，粘贴 HTTPS Relay 订阅链接，一行一条。每条链接返回一个节点的地址和认证信息，使用未签名的单中继 `.mobileconfig` 格式。分流模式和公共规则由客户端管理。原有 Reality 和 Hysteria2 节点需要由服务器提供对应的 Relay 订阅。
 - **开关与节点**　启用后切换节点或模式会更新系统配置。退出面板后由系统继续管理。升级前请断开旧版隧道、系统代理和后台服务。停用后可删除节点。
-- **分流**　黑名单只中继匹配域名，白名单直连匹配域名，全局清空域名条件。首次使用公共规则时需要联网，后续读取本地缓存。点击“更新规则”刷新 [Loyalsoldier 域名表](https://github.com/Loyalsoldier/v2ray-rules-dat) 的 gfw 或 direct-list。支持 full 精确匹配，忽略系统无法表示的 regexp 条目。描述文件自带的对应模式规则优先，仅在本机保存。
-- **同步**　节点地址及认证信息使用 iCloud 钥匙串，当前选择和分流模式由每台设备分别记忆。使用自带规则的节点需要在目标设备导入原始文件。
+- **分流**　黑名单只中继匹配域名，白名单直连匹配域名，全局清空域名条件。首次使用公共规则时需要联网，后续读取本地缓存。默认白名单使用 [Clash-FX 的国内常用应用域名表](https://github.com/Clash-FX/cn-apps-direct-domains)，覆盖常用国内应用及服务域名。黑名单使用 [Loyalsoldier 的 gfw 列表](https://github.com/Loyalsoldier/v2ray-rules-dat)。点击“更新规则”刷新当前模式的公共规则。订阅中的描述文件可保留其自带规则，仅在本机保存。
+- **同步**　节点地址及认证信息使用 iCloud 钥匙串，当前选择和分流模式由每台设备分别记忆。使用自带规则的节点需要在目标设备重新导入原始订阅。
+
+支持携带 IP 地址和服务器公钥的 `pendingnet://relay` 离线节点链接。测延迟显示 TCP 握手时间，只有 HTTP/3 的普通节点显示 QUIC 握手时间。macOS 27 和 iOS 27 可添加 PendingNet 控制中心开关。
 
 ## 服务端统计
 

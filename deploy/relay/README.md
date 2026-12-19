@@ -50,9 +50,25 @@ systemctl is-active pendingnet-relay
 
 服务通过 systemd LoadCredential 读取文件，证书续期后需重启服务。单元禁止访问大部分私有地址，允许本地 systemd-resolved 的 127.0.0.53。若使用其他内网 DNS，应按实际解析器调整地址策略。另需在主机层限制访问本机公网管理端口并检查云防火墙。停用中继可运行 `systemctl disable --now pendingnet-relay`，不影响旧协议。
 
+## 订阅链接
+
+复用部署端已有的私有 HTTPS 下载渠道。单条订阅在 GET 成功时返回一份未签名的 Apple Relay `.mobileconfig`，其中包含一个节点的中继地址和认证头。节点订阅省略域名规则和连接策略，由客户端选择分流模式。需要安装固定策略时，通过描述文件入口单独导入。订阅 URL 与 Relay 转发 URL 是两个用途不同的地址。下载入口按用户授权，避免在公开目录或访问日志中暴露下载令牌和描述文件。旧协议链接继续通过原有方式发放。
+
+## 离线节点链接
+
+`node_link.py` 可把单节点描述文件、固定 IP 与服务器 DER 公钥封装成 `pendingnet://relay` 链接。导入无需请求订阅网站。链接含 Relay 授权信息，工具将它写入权限为 0600 的文件。请通过可信渠道取得服务器公钥和链接，服务器私钥留在服务端。节点地址仍用于原生 TLS Relay 握手，服务器必须能与 Apple 客户端使用该公钥完成认证。更换公钥时重新签发并经可信渠道分发节点链接。
+
+### 独立 IP 入口
+
+`rpk_frontend.c` 使用 OpenSSL 3.2+ 的 TLS 1.3 裸公钥认证，在 TCP 19445 上接收 HTTP/2。它经本机 TLS 连接到原有 Envoy 19444，验证同机安装的 Envoy 叶证书。请求认证、访问限制和计量仍由 Envoy 执行。两端之间没有 DNS 查询。IP 入口与已有域名入口并行运行，HTTP/3 仍由域名入口提供。
+
+编译 `rpk_frontend.c` 并链接 `-lssl -lcrypto`，将程序安装为 `/opt/pendingnet-envoy/rpk-frontend`。生成独立服务器私钥 `/etc/pendingnet-relay/ip-relay.key`，权限设为 0600。若 Envoy 的地址策略限制了 127.0.0.1，在 `/etc/pendingnet-relay/ip-relay.env` 设置 `RELAY_BACKEND_IP` 为服务器已分配的公网 IPv4 地址。程序拒绝连接非本机地址。
+
+安装 `pendingnet-relay-ip.socket` 和 `pendingnet-relay-ip@.service` 后，运行 `systemctl enable --now pendingnet-relay-ip.socket`。用该入口的 DER 公钥和 `node_link.py --http2-port 19445` 为用户生成离线链接，只通过可信渠道分发。停止入口时禁用此 socket，原有 Relay、Reality 和 Hysteria2 服务保持运行。
+
 ## 苹果端验收
 
-1. 在已签名的真机版本上导入可信的单中继描述文件，或填写两个 HTTPS 中继地址和认证头。先关闭系统中重复安装的描述文件和旧版代理。
+1. 在已签名的真机版本上粘贴可信的 HTTPS 订阅链接，也可导入单中继描述文件或手动填写。先关闭系统中重复安装的描述文件和旧版代理。
 2. 验证黑名单命中、未命中、精确域名、排除域名。切换全局后确认旧列表已清空。切回白名单，检查系统能否容纳整份域名表。
 3. 切换两个节点并核对实际出口。退出应用、锁屏唤醒、切换 Wi-Fi 和蜂窝网络后再次核对。系统显示启用仅代表配置状态。
 4. 在受控测试网络单独验证 HTTP/2、HTTP/3 和 UDP 不通时的回退。比较同一线路下旧客户端与原生面板的延迟、吞吐和耗电。

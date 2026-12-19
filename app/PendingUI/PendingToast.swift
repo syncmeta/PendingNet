@@ -37,7 +37,7 @@ final class PendingToastCenter: ObservableObject {
             }
         }
         let token = current?.id
-        dismissalTask = Task { [weak self] in
+        dismissalTask = Task { [weak self, lifetime] in
             try? await Task.sleep(for: lifetime)
             guard !Task.isCancelled, let self else { return }
             // Only clear if this is still the toast we armed the timer for -- a

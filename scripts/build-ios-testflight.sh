@@ -14,6 +14,7 @@
 # Key ID 默认 9PS6Y7K4X9，可用 PENDINGNET_ASC_KEY_ID 覆盖。
 #
 # 开关:
+#   PENDINGNET_RELEASE_REF         要发布的 Git ref，默认 main
 #   PENDINGNET_IOS_UPLOAD=1        真往 TestFlight 传（默认只导出 .ipa 不传）
 #   PENDINGNET_IOS_ARCHIVE_ONLY=1  只构建 archive 并做断言，不导出、不碰网络
 #
@@ -30,6 +31,7 @@ team_id=M42BKJN82S
 
 # shellcheck disable=SC1007
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+source_ref=$(git -C "$root" rev-parse --verify "${PENDINGNET_RELEASE_REF:-main}^{commit}")
 archive_only=${PENDINGNET_IOS_ARCHIVE_ONLY:-0}
 upload=${PENDINGNET_IOS_UPLOAD:-0}
 
@@ -52,20 +54,11 @@ if [ "$archive_only" != "1" ]; then
 fi
 
 # --- 版本号 -----------------------------------------------------------------
-yml="$root/app/project.yml"
-# project.yml 里 base 和 macOS target 各写了一份同样的版本号。iOS target 继承的是
-# base 那份（head），macOS 用的是 target 那份（tail）。两份漂移过一次就再也说不清
-# 「这个包到底是哪个版本」，所以先要求它们相等。
-base_version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*//p' "$yml" | head -n 1 | tr -d '"')
-base_build=$(sed -n 's/^[[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*//p' "$yml" | head -n 1 | tr -d '"')
-tail_version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*//p' "$yml" | tail -n 1 | tr -d '"')
-tail_build=$(sed -n 's/^[[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*//p' "$yml" | tail -n 1 | tr -d '"')
+project_spec=$(git -C "$root" show "$source_ref:app/project.yml")
+base_version=$(printf '%s\n' "$project_spec" | sed -n 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*//p' | head -n 1 | tr -d '"')
+base_build=$(printf '%s\n' "$project_spec" | sed -n 's/^[[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*//p' | head -n 1 | tr -d '"')
 test -n "$base_version" || { echo "取不到 MARKETING_VERSION" >&2; exit 2; }
 test -n "$base_build" || { echo "取不到 CURRENT_PROJECT_VERSION" >&2; exit 2; }
-if [ "$base_version" != "$tail_version" ] || [ "$base_build" != "$tail_build" ]; then
-  echo "project.yml 里两处版本号不一致：base $base_version($base_build) vs macOS target $tail_version($tail_build) —— 先改成一样" >&2
-  exit 2
-fi
 version=$base_version
 build_number=$base_build
 
@@ -77,9 +70,9 @@ if [ "$archive_only" != "1" ]; then
 fi
 
 # --- 干净快照 ---------------------------------------------------------------
-# 钉 main HEAD 构建，工作区脏不脏都不影响「所见即所装」。和 macOS 那条一样。
+# 默认构建 main，也可显式选择待发布的提交。
 snap=$(mktemp -d "/tmp/pendingnet-ios-release.XXXXXX")
-git -C "$root" worktree add --detach "$snap/src" main
+git -C "$root" worktree add --detach "$snap/src" "$source_ref"
 cleanup() {
   git -C "$root" worktree remove --force "$snap/src" 2>/dev/null || true
   git -C "$root" worktree prune
@@ -97,10 +90,15 @@ mkdir -p "$out_dir"
 echo "==> archive $version ($build_number)"
 cd "$snap/src/app"
 xcodegen generate
+set --
+if [ "$archive_only" != "1" ]; then
+  set -- -allowProvisioningUpdates -authenticationKeyPath "$key_path" \
+    -authenticationKeyID "$key_id" -authenticationKeyIssuerID "$issuer"
+fi
 xcodebuild -project "$app_name.xcodeproj" -scheme "$scheme" -configuration Release \
   -destination 'generic/platform=iOS' \
   -archivePath "$archive" -derivedDataPath "$derived" \
-  archive
+  "$@" archive
 
 app="$archive/Products/Applications/$app_name.app"
 test -d "$app" || { echo "archive 里没有 $app_name.app" >&2; exit 2; }
@@ -174,7 +172,10 @@ mkdir -p "$peek"
 signed_app="$peek/Payload/$app_name.app"
 test -d "$signed_app" || { echo ".ipa 里没有 Payload/$app_name.app" >&2; exit 2; }
 
-for b in "$signed_app"; do
+signed_control="$signed_app/PlugIns/PendingNetControlsIOS.appex"
+test -d "$signed_control" || { echo ".ipa 缺少 PendingNet 控制中心扩展" >&2; exit 2; }
+
+for b in "$signed_app" "$signed_control"; do
   name=$(basename "$b")
   codesign --verify --strict "$b" \
     || { echo "$name 签名校验不过" >&2; exit 2; }
@@ -199,10 +200,16 @@ for b in "$signed_app"; do
     echo "$name 的 get-task-allow 是 true —— 这是开发签名，不是分发签名" >&2
     exit 2
   fi
-  case "$ents" in
-    *"<string>relay</string>"*) ;;
-    *) echo "$name 的 entitlements 里没有 relay 权限 —— 装上去连不了" >&2; exit 2 ;;
-  esac
+  if test "$b" = "$signed_app"; then
+    case "$ents" in
+      *"<string>relay</string>"*) ;;
+      *) echo "$name 的 entitlements 里没有 relay 权限" >&2; exit 2 ;;
+    esac
+  else
+    group=$(/usr/libexec/PlistBuddy -c 'Print :keychain-access-groups:0' "$ents_plist")
+    test "$group" = "$team_id.$bundle_id" \
+      || { echo "$name 缺少主 App 的共享钥匙串组" >&2; exit 2; }
+  fi
   # beta-reports-active 是 App Store 描述文件才有的键，TestFlight 靠它收崩溃与
   # 测试反馈。它不在就说明重签用的不是 App Store 那份描述文件。
   case "$ents" in
@@ -249,7 +256,7 @@ echo "==> 上传 TestFlight"
 xcrun altool --upload-app -f "$out_ipa" -t ios \
   --apiKey "$key_id" --apiIssuer "$issuer"
 
-git -C "$root" tag "pendingnet-ios/v$version-$build_number" main 2>/dev/null \
+git -C "$root" tag "pendingnet-ios/v$version-$build_number" "$source_ref" 2>/dev/null \
   || echo "tag pendingnet-ios/v$version-$build_number 已存在，沿用"
 
 # 「上传命令成功了」不等于「构建能用」：处理阶段还会因为缺键、签名、图标之类

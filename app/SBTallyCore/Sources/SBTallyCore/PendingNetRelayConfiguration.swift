@@ -5,12 +5,15 @@ public struct PendingNetRelayConfiguration {
     public let http2: URL?
     public let domains: [String]?
     public let headers: [String: String]
+    let displayName: String?
+    let rawPublicKeys: [Data]?
 
     public enum Invalid: LocalizedError {
-        case endpoint, domain, authorization, profile
+        case endpoint, domain, authorization, profile, publicKey
 
         public var errorDescription: String? {
             switch self {
+            case .publicKey: return "Relay 服务器公钥无效。请重新获取节点链接。"
             case .profile: return "仅支持单个中继、单个载荷的未签名 Relay 描述文件。"
             case .endpoint: return "请填写至少一个有效的 HTTPS 中继地址，不能包含账号、密码、查询参数或片段。"
             case .domain: return "描述文件中的域名列表为空或格式有误。"
@@ -32,14 +35,25 @@ public struct PendingNetRelayConfiguration {
               let payload = payloads.first, payload["PayloadType"] as? String == "com.apple.relay.managed",
               let relays = payload["Relays"] as? [[String: Any]], relays.count == 1,
               let relay = relays.first,
-              Set(relay.keys).isSubset(of: ["HTTP3RelayURL", "HTTP2RelayURL", "AdditionalHTTPHeaderFields"]),
+              Set(relay.keys).isSubset(of: ["HTTP3RelayURL", "HTTP2RelayURL", "AdditionalHTTPHeaderFields", "RawPublicKeys"]),
               Set(payload.keys).isSubset(of: ["PayloadType", "PayloadVersion", "PayloadIdentifier", "PayloadUUID",
                   "PayloadDisplayName", "PayloadDescription", "PayloadOrganization", "Relays", "MatchDomains",
                   "MatchFQDNs", "ExcludedDomains", "UIToggleEnabled"]) else { throw Invalid.profile }
 
+        let label = (payload["PayloadDisplayName"] as? String) ?? (root["PayloadDisplayName"] as? String)
+        displayName = label.map { String($0.prefix(80)) }
         http3 = try Self.endpoint(relay["HTTP3RelayURL"])
         http2 = try Self.endpoint(relay["HTTP2RelayURL"])
         guard http3 != nil || http2 != nil else { throw Invalid.endpoint }
+        if let keys = relay["RawPublicKeys"] {
+            guard let keys = keys as? [Data], (1...4).contains(keys.count),
+                  keys.allSatisfy({ (32...4096).contains($0.count) && $0.first == 0x30 }) else {
+                throw Invalid.publicKey
+            }
+            rawPublicKeys = keys
+        } else {
+            rawPublicKeys = nil
+        }
         domains = try Self.names(payload["MatchDomains"])
         exactHosts = try Self.names(payload["MatchFQDNs"])
         excluded = try Self.names(payload["ExcludedDomains"])
@@ -93,13 +107,6 @@ enum RelayMode: String, CaseIterable, Codable {
         }
     }
 
-    var resource: String? {
-        switch self {
-        case .allow: return "direct-list"
-        case .block: return "gfw"
-        case .global: return nil
-        }
-    }
 }
 
 struct RelayRules: Codable, Equatable {
@@ -132,10 +139,41 @@ struct RelayRules: Codable, Equatable {
             if exact { hosts.insert(name) } else { domains.insert(name) }
         }
         guard !domains.isEmpty || !hosts.isEmpty else { throw PendingNetRelayConfiguration.Invalid.domain }
-        let suffixes = domains.isEmpty ? nil : domains.sorted()
-        let names = hosts.isEmpty ? nil : hosts.sorted()
-        return mode == .block ? RelayRules(match: suffixes, exact: names)
-                              : RelayRules(exclude: suffixes, excludeExact: names)
+        if mode == .block {
+            return RelayRules(match: domains.isEmpty ? nil : domains.sorted(),
+                              exact: hosts.isEmpty ? nil : hosts.sorted())
+        }
+
+        // A listed domain already excludes itself and all of its subdomains.
+        let suffixes = domains.filter { !hasParent(of: $0, in: domains) }.sorted()
+        let names = hosts.filter { !domains.contains($0) && !hasParent(of: $0, in: domains) }.sorted()
+        return RelayRules(exclude: suffixes.isEmpty ? nil : suffixes,
+                          excludeExact: names.isEmpty ? nil : names)
+    }
+
+    static func parseCompactWhitelist(_ text: String) throws -> RelayRules {
+        var suffixes: [String] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            let item = line.trimmingCharacters(in: .whitespaces)
+            if item.isEmpty || item.hasPrefix("#") { continue }
+            let fields = item.split(separator: ",", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            guard fields.count == 3, fields[0] == "DOMAIN-SUFFIX", fields[2] == "DIRECT",
+                  PendingNetRelayConfiguration.validDomain(fields[1].lowercased()) else {
+                throw PendingNetRelayConfiguration.Invalid.domain
+            }
+            suffixes.append(fields[1])
+        }
+        return try parse(suffixes.joined(separator: "\n"), mode: .allow)
+    }
+
+    private static func hasParent(of name: String, in domains: Set<String>) -> Bool {
+        var suffix = name[...]
+        while let dot = suffix.firstIndex(of: ".") {
+            suffix = suffix[suffix.index(after: dot)...]
+            if domains.contains(String(suffix)) { return true }
+        }
+        return false
     }
 }
 
@@ -152,6 +190,8 @@ extension PendingNetRelayConfiguration {
         guard http3 != nil || http2 != nil else { throw Invalid.endpoint }
         guard authorization.utf8.allSatisfy({ (32...126).contains($0) }) else { throw Invalid.authorization }
         headers = clean(authorization).map { ["Authorization": $0] } ?? [:]
+        displayName = nil
+        rawPublicKeys = nil
         domains = nil
         exactHosts = nil
         excluded = nil

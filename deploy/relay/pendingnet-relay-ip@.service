@@ -1,0 +1,24 @@
+[Unit]
+Description=PendingNet IP Relay connection
+After=pendingnet-relay.service
+Requires=pendingnet-relay.service
+
+[Service]
+Environment=RELAY_BACKEND_IP=127.0.0.1
+EnvironmentFile=-/etc/pendingnet-relay/ip-relay.env
+ExecStart=/opt/pendingnet-envoy/rpk-frontend %d/server.key %d/backend.pem ${RELAY_BACKEND_IP}
+LoadCredential=server.key:/etc/pendingnet-relay/ip-relay.key
+LoadCredential=backend.pem:/etc/pendingnet-relay/cert.pem
+StandardInput=socket
+StandardOutput=null
+StandardError=journal
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+RuntimeMaxSec=12h

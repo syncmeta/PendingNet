@@ -5,6 +5,7 @@ import SwiftUI
 /// Only the selection colors differ from the system source-list defaults.
 struct PendingNetSidebar: NSViewRepresentable {
     @Binding var selection: PendingNetSection?
+    var sections: [PendingNetSection]? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSScrollView {
@@ -54,7 +55,7 @@ struct PendingNetSidebar: NSViewRepresentable {
         private var syncingSelection = false
         weak var outline: NSOutlineView?
         let statistics = Node()
-        lazy var roots: [Node] = [.init(.connection), statistics, .init(.live), .init(.apps), .init(.domains), .init(isSpacer: true), .init(.logs), .init(.management), .init(.settings)]
+        lazy var roots: [Node] = parent.sections?.map { Node($0) } ?? [.init(.connection), statistics, .init(.live), .init(.apps), .init(.domains), .init(isSpacer: true), .init(.logs), .init(.management), .init(.settings)]
         init(_ parent: PendingNetSidebar) { self.parent = parent }
         func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
             (item as? Node)?.children.count ?? roots.count

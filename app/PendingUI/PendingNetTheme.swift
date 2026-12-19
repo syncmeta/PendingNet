@@ -3,6 +3,7 @@ import SwiftUI
 enum PendingNetTheme {
     enum Palette {
         static let accent = Color.pendingAdaptive(light: 0x044735, dark: 0x57B690)
+        static let capsuleSelection = Color.pendingAdaptive(light: 0x044735, dark: 0x12513D)
         static let accentHover = Color.pendingAdaptive(light: 0x0A6049, dark: 0x6CC6A1)
         static let accentBackground = Color.pendingAdaptive(light: 0xE3EEEA, dark: 0x1C3A2F)
         static let canvas = Color.pendingAdaptive(light: 0xFDFCFA, dark: 0x161512)
@@ -10,6 +11,7 @@ enum PendingNetTheme {
         static let surfaceMuted = Color.pendingAdaptive(light: 0xEFEEE9, dark: 0x2A2823)
         static let ink = Color.pendingAdaptive(light: 0x1B1A14, dark: 0xECE9E0)
         static let inkMuted = Color.pendingAdaptive(light: 0x6E6A5C, dark: 0xA8A294)
+        static let capsuleShadow = Color.pendingAdaptive(light: 0x332D21, dark: 0x000000, alpha: 0.12)
         static let hairline = Color.pendingAdaptive(light: 0xE2E0D7, dark: 0x383530)
         static let danger = Color.pendingAdaptive(light: 0xB14B3C, dark: 0xE08D7A)
         static let dangerBackground = Color.pendingAdaptive(light: 0xF4DDD6, dark: 0x3C241E)
@@ -205,12 +207,14 @@ struct PendingPrimaryButtonStyle: ButtonStyle {
                 Capsule().fill(configuration.isPressed
                     ? PendingNetTheme.Palette.accentHover
                     : PendingNetTheme.Palette.accent)
+                    .shadow(color: PendingNetTheme.Palette.capsuleShadow, radius: 6)
             )
             .opacity(configuration.isPressed ? 0.9 : 1)
     }
 }
 
 struct PendingQuietButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     var fill = PendingNetTheme.Palette.surface
     var foreground = PendingNetTheme.Palette.ink
 
@@ -220,9 +224,11 @@ struct PendingQuietButtonStyle: ButtonStyle {
             .foregroundStyle(foreground)
             .padding(.horizontal, 14)
             .frame(minHeight: PendingNetTheme.Metrics.controlHeight)
-            .background(Capsule().fill(fill))
-            .overlay(Capsule().stroke(PendingNetTheme.Palette.hairline, lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.72 : 1)
+            .background(
+                Capsule().fill(fill)
+                    .shadow(color: PendingNetTheme.Palette.capsuleShadow, radius: 6)
+            )
+            .opacity(isEnabled ? (configuration.isPressed ? 0.72 : 1) : 0.48)
     }
 }
 
@@ -308,7 +314,7 @@ struct PendingPill<Accessory: View>: View {
                         ? PendingNetTheme.Fonts.chrome.monospaced()
                         : PendingNetTheme.Fonts.chrome)
                     .foregroundStyle(selected
-                        ? PendingNetTheme.Palette.onAccent
+                        ? Color.white
                         : PendingNetTheme.Palette.ink)
                     .contentShape(Rectangle())
             }
@@ -319,14 +325,9 @@ struct PendingPill<Accessory: View>: View {
         .frame(minHeight: 30)
         .background(
             Capsule().fill(selected
-                ? PendingNetTheme.Palette.accent
+                ? PendingNetTheme.Palette.capsuleSelection
                 : PendingNetTheme.Palette.surface)
-        )
-        .overlay(
-            Capsule().stroke(
-                selected ? Color.clear : PendingNetTheme.Palette.hairline,
-                lineWidth: 1
-            )
+                .shadow(color: PendingNetTheme.Palette.capsuleShadow, radius: 6)
         )
     }
 }
