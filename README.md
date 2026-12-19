@@ -3,33 +3,27 @@
 </p>
 <h1 align="center">PendingNet</h1>
 
-<p align="center">
-  Sing-box部署脚本+配套Mac/iOS客户端
-</p>
+macOS 14 和 iOS 17 起可使用的 Apple Network Relay 控制面板。当前源码使用 SwiftUI 和 NERelayManager。旧版客户端源码保留在仓库中，两个应用目标均已解除对 sing-box、Libbox、特权助手和 Packet Tunnel 的依赖。
 
+## 使用中继
 
+- **服务端**　按 [Envoy 中继说明](deploy/relay/README.md) 部署。下方旧协议安装命令不创建中继。
+- **添加节点**　导入可信的未签名单中继 `.mobileconfig`，或填写 HTTP/3、HTTP/2 中至少一个 HTTPS 地址和完整的 Authorization 值。直接导入 App 即可，无需重复安装到系统设置。旧协议链接不能直接导入。
+- **开关与节点**　启用后切换节点或模式会更新系统配置。退出面板后由系统继续管理。升级前请断开旧版隧道、系统代理和后台服务。停用后可删除节点。
+- **分流**　黑名单只中继匹配域名，白名单直连匹配域名，全局清空域名条件。首次使用公共规则时需要联网，后续读取本地缓存。点击“更新规则”刷新 [Loyalsoldier 域名表](https://github.com/Loyalsoldier/v2ray-rules-dat) 的 gfw 或 direct-list。支持 full 精确匹配，忽略系统无法表示的 regexp 条目。描述文件自带的对应模式规则优先，仅在本机保存。
+- **同步**　节点地址及认证信息使用 iCloud 钥匙串，当前选择和分流模式由每台设备分别记忆。使用自带规则的节点需要在目标设备导入原始文件。
 
-<p align="center">
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-blue" /></a>
-  <img alt="Go" src="https://img.shields.io/badge/lang-Go%201.26-00ADD8?logo=go&logoColor=white" />
-  <img alt="Swift" src="https://img.shields.io/badge/lang-Swift%206-F05138?logo=swift&logoColor=white" />
-  <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20%C2%B7%20iOS%20%C2%B7%20Debian-lightgrey" />
-  <img alt="Version" src="https://img.shields.io/badge/version-0.3.46-informational" />
-</p>
-苹果生态用 VPS 搭自建节点的全套解决方案
+## 服务端统计
 
-部署脚本 + Mac/iOS 客户端（iCloud 同步）+ 流量统计（分应用、域名统计）+ 节点管理
+在已部署统计工具的服务器执行 `sudo pendingnet-traffic` 查看各用户和总上传、下载字节。共用认证的中继流量归入 `relay-shared`。详见[计量口径与独立凭据](deploy/relay/README.md#服务器流量)。客户端不展示流量或管理页面。
 
-<p align="center">
-  <img src="docs/screenshots/macos-connect.png" width="820" alt="PendingNet macOS 连接页" />
-</p>
+## 构建
 
+在 macOS 上进入 app 目录，运行 `xcodegen generate`，用 Xcode 打开 PendingNet.xcodeproj 并选择 PendingNet 或 PendingNetIOS。签名描述文件必须包含 Network Extensions 的 relay 权限以及项目声明的钥匙串和 iCloud 权限。无需构建 Libbox。macOS 保留 Sparkle 更新支持。
 
+## 旧版服务端和客户端
 
-
-协议：默认 TCP 走 Xray Reality，UDP 走 Hysteria2
-
-## 快速开始
+以下说明适用于旧协议及已发布的旧版客户端。它们可与独立的 Envoy 服务并存。
 
 **VPS 部署脚本**
 
@@ -71,9 +65,10 @@ internal/core/           流量累加、SQLite 存储、查询
 internal/daemon/         统计守护进程 + 本地 HTTP/SSE 接口
 internal/sbconfig/       sing-box 配置的导入与生成
 app/SBTallyCore/         Swift 共享层（模型、配置生成、Keychain、控制协议）+ 全部 Swift 测试
-app/SBTally/             macOS app
+app/Relay/               当前 macOS 和 iOS 共用的中继面板
+app/SBTally/             旧版 macOS app 与当前签名文件
 app/PendingNetHelper/    macOS 特权助手（root，按代码签名校验 XPC 调用方）
-app/PendingNetIOS/       iOS app
+app/PendingNetIOS/       旧版 iOS app 与当前签名文件
 app/PacketTunnel/        iOS Packet Tunnel Extension（内嵌 libbox）
 scripts/                 构建、签名、公证、发布、App Store Connect 查询
 deploy/                  vps-install.sh（VPS 一键部署）+ 本机 launchd 部署脚本（早期的自用统计服务）

@@ -18,14 +18,13 @@
 #   PENDINGNET_IOS_ARCHIVE_ONLY=1  只构建 archive 并做断言，不导出、不碰网络
 #
 # 证书和描述文件不用事先准备：导出那一步带 -allowProvisioningUpdates 和同一把
-# API 密钥，Xcode 会自己去门户建 Apple Distribution 证书和两份 App Store 描述
-# 文件（主 App + 隧道扩展）。本机现在只有开发证书也没关系。
+# API 密钥，Xcode 会自己去门户建 Apple Distribution 证书和一份 App Store 描述
+# 文件。本机现在只有开发证书也没关系。
 set -eu
 
 app_name=PendingNet
 scheme=PendingNetIOS
 bundle_id=com.pendingname.pendingnet
-extension_bundle_id=com.pendingname.pendingnet.extension
 team_id=M42BKJN82S
 
 
@@ -35,11 +34,6 @@ archive_only=${PENDINGNET_IOS_ARCHIVE_ONLY:-0}
 upload=${PENDINGNET_IOS_UPLOAD:-0}
 
 command -v xcodegen >/dev/null || { echo "缺 xcodegen（brew install xcodegen）" >&2; exit 2; }
-test -d "$root/app/Vendor/Libbox.xcframework" \
-  || { echo "缺 app/Vendor/Libbox.xcframework —— 先跑 scripts/build-libbox-xcframework.sh" >&2; exit 2; }
-
-python3 "$root/scripts/check-libbox-lock.py" "$root/app/Vendor/Libbox.xcframework"
-
 # --- 凭据 -------------------------------------------------------------------
 key_id=${PENDINGNET_ASC_KEY_ID:-9PS6Y7K4X9}
 key_path="$HOME/.appstoreconnect/private_keys/AuthKey_$key_id.p8"
@@ -92,11 +86,6 @@ cleanup() {
   rm -rf "$snap"
 }
 trap cleanup EXIT HUP INT TERM
-python3 "$snap/src/scripts/check-upstream-lock.py"
-python3 "$snap/src/scripts/check-libbox-lock.py" "$root/app/Vendor/Libbox.xcframework"
-# Libbox.xcframework 不进仓库（.gitignore），快照里得自己补一份。
-mkdir -p "$snap/src/app/Vendor"
-/usr/bin/ditto "$root/app/Vendor/Libbox.xcframework" "$snap/src/app/Vendor/Libbox.xcframework"
 
 derived="$snap/derived"
 archive="$snap/$app_name.xcarchive"
@@ -114,15 +103,11 @@ xcodebuild -project "$app_name.xcodeproj" -scheme "$scheme" -configuration Relea
   archive
 
 app="$archive/Products/Applications/$app_name.app"
-appex="$app/PlugIns/${app_name}PacketTunnel.appex"
 test -d "$app" || { echo "archive 里没有 $app_name.app" >&2; exit 2; }
-test -d "$appex" || { echo "archive 里没有内嵌隧道扩展 —— 装上去就是个不能连的壳" >&2; exit 2; }
 
 plist() { /usr/libexec/PlistBuddy -c "Print $2" "$1/Info.plist" 2>/dev/null; }
 
-# 版本号：产物里的必须就是仓库里那一对。target 的 postBuildScript 已经查过主 App，
-# 这里补查扩展 —— 主 App 与扩展版本对不上，苹果在处理阶段直接退回。
-for b in "$app" "$appex"; do
+for b in "$app"; do
   v=$(plist "$b" :CFBundleShortVersionString || echo "<读不到>")
   n=$(plist "$b" :CFBundleVersion || echo "<读不到>")
   if [ "$v" != "$version" ] || [ "$n" != "$build_number" ]; then
@@ -143,9 +128,7 @@ if [ "$enc" = "true" ]; then
     || { echo "Info.plist 里 ITSAppUsesNonExemptEncryption=true 却没有 ITSEncryptionExportComplianceCode —— 苹果会以 90592 拒收。要么补上 ERN 编号，要么把这个键整个去掉" >&2; exit 2; }
 fi
 
-# 隐私清单。2024-05 起是硬要求，缺了先收 ITMS-91053 退信。主 App 和扩展是两个
-# 独立 bundle，各要一份，主 App 那份盖不到扩展。
-for b in "$app" "$appex"; do
+for b in "$app"; do
   test -f "$b/PrivacyInfo.xcprivacy" \
     || { echo "$(basename "$b") 里没有 PrivacyInfo.xcprivacy" >&2; exit 2; }
 done
@@ -189,11 +172,9 @@ peek="$snap/peek"
 mkdir -p "$peek"
 /usr/bin/unzip -qq "$ipa" -d "$peek"
 signed_app="$peek/Payload/$app_name.app"
-signed_appex="$signed_app/PlugIns/${app_name}PacketTunnel.appex"
 test -d "$signed_app" || { echo ".ipa 里没有 Payload/$app_name.app" >&2; exit 2; }
-test -d "$signed_appex" || { echo ".ipa 里的扩展不见了 —— 重签把它丢了" >&2; exit 2; }
 
-for b in "$signed_app" "$signed_appex"; do
+for b in "$signed_app"; do
   name=$(basename "$b")
   codesign --verify --strict "$b" \
     || { echo "$name 签名校验不过" >&2; exit 2; }
@@ -219,12 +200,8 @@ for b in "$signed_app" "$signed_appex"; do
     exit 2
   fi
   case "$ents" in
-    *networking.networkextension*) ;;
-    *) echo "$name 的 entitlements 里没有 networkextension —— 装上去连不了" >&2; exit 2 ;;
-  esac
-  case "$ents" in
-    *group.com.pendingname.pendingnet*) ;;
-    *) echo "$name 缺共享组 group.com.pendingname.pendingnet —— App 与扩展互相看不到对方的数据" >&2; exit 2 ;;
+    *"<string>relay</string>"*) ;;
+    *) echo "$name 的 entitlements 里没有 relay 权限 —— 装上去连不了" >&2; exit 2 ;;
   esac
   # beta-reports-active 是 App Store 描述文件才有的键，TestFlight 靠它收崩溃与
   # 测试反馈。它不在就说明重签用的不是 App Store 那份描述文件。
@@ -248,11 +225,6 @@ esac
 case "$main_ents" in
   *"$team_id.$bundle_id"*) ;;
   *) echo "主 App 的 application-identifier 不是 $team_id.$bundle_id" >&2; exit 2 ;;
-esac
-ext_ents=$(codesign -d --entitlements - --xml "$signed_appex" 2>/dev/null || true)
-case "$ext_ents" in
-  *"$team_id.$extension_bundle_id"*) ;;
-  *) echo "扩展的 application-identifier 不是 $team_id.$extension_bundle_id" >&2; exit 2 ;;
 esac
 
 out_ipa="$out_dir/$app_name-$version-$build_number.ipa"

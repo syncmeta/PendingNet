@@ -57,7 +57,6 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-python3 "$snap/src/scripts/check-upstream-lock.py"
 snap_yml="$snap/src/app/project.yml"
 # tail -n 1：project.yml 里 base 和 target 各有一份，要的是 target 那份
 version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*//p' "$snap_yml" | tail -n 1 | tr -d '"')
@@ -118,6 +117,7 @@ esac
 PENDINGNET_SIGN_IDENTITY="${PENDING_SIGN_IDENTITY:-Developer ID Application: Yanze Tan (M42BKJN82S)}" \
   "$snap/src/scripts/sign-macos-development.sh" "$app"
 
+codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q "<string>relay</string>" || { echo "缺少 Network Relay 签名权限" >&2; exit 2; }
 # 展开断言：签完的 app 里不许残留未展开的构建变量。单仓就是栽在这上面（手工
 # codesign 不认 $(AppIdentifierPrefix)，把字面量签进 keychain access group，登录态
 # 静默丢失，而签名有效、公证通过、Gatekeeper 放行，全程零报错）。

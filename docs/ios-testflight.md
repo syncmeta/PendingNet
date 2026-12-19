@@ -1,5 +1,7 @@
 # iOS 发 TestFlight
 
+> 中继版构建以 [当前说明](../README.md) 和构建脚本为准。签名需包含 relay 权限。下文涉及隧道扩展、Libbox、统计器和特权助手的步骤仅适用于旧版。
+
 macOS 那条发版链（Developer ID + 公证 + Sparkle，见 `docs/macos-updates.md`）和这条
 毫无关系：Mac 版自己发自己的更新，iPhone 版只能走苹果的商店通道。两条互不影响，
 改一条不用管另一条。

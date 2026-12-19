@@ -7,118 +7,32 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    # 全端共用的版本号。macOS target 下面还会再写一遍同样的值 —— 发布脚本
-    # 取的是 MARKETING_VERSION 的最后一次出现，两处要一起改。
     MARKETING_VERSION: "0.3.46"
     CURRENT_PROJECT_VERSION: "348"
     GENERATE_INFOPLIST_FILE: "YES"
 packages:
-  SBTallyCore:
-    path: SBTallyCore
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.9.2
 targets:
-  PendingNetPacketTunnel:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: PacketTunnel
-    info:
-      path: PacketTunnel/Info.plist
-      properties:
-        CFBundleDisplayName: PendingNet Tunnel
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # 真正监听 0.0.0.0 的是扩展这个进程（本机入站跑在内核这一侧），
-        # 而 Info.plist 的用途说明是按 bundle 走的，主 App 那句盖不到它。
-        # 两边都写，缘由见主 App target 下的同名键。
-        NSLocalNetworkUsageDescription: 打开「允许局域网访问」后，同一个网络里的电脑和电视可以把这台设备当作代理使用。
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
-          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
-    entitlements:
-      path: PacketTunnel/PendingNetPacketTunnel.entitlements
-      properties:
-        com.apple.developer.networking.networkextension:
-          - packet-tunnel-provider
-        com.apple.security.application-groups:
-          - group.com.pendingname.pendingnet
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.pendingname.pendingnet.extension
-        PRODUCT_NAME: PendingNetPacketTunnel
-        # 仅 iOS target 使用自动签名；macOS 侧沿用既有的 Developer ID + 公证流程，不受影响。
-        DEVELOPMENT_TEAM: M42BKJN82S
-        CODE_SIGN_STYLE: Automatic
-    dependencies:
-      - package: SBTallyCore
-        product: SBTallyCore
-      - framework: Vendor/Libbox.xcframework
-        embed: false
-      # Libbox 是静态库，它自己的依赖要由宿主 target 补齐：
-      # Go 运行时的 cgo resolver 引用 res_9_ninit/nclose/nsearch（libresolv），
-      # 内嵌的 base::ios::ScopedCriticalAction 引用 UIApplication（UIKit）。
-      - sdk: libresolv.tbd
-      - sdk: UIKit.framework
   PendingNetIOS:
     type: application
     platform: iOS
     sources:
-      - path: PendingNetIOS
-      - path: PendingUI
-      # 与 macOS 共用同一份分层图标（见 scripts/make-app-icon.py）
+      - path: Relay
+      - path: SBTallyCore/Sources/SBTallyCore/PendingNetRelayConfiguration.swift
+      - path: PendingNetIOS/PrivacyInfo.xcprivacy
       - path: PendingNet.icon
-    # CFBundleDisplayName 不写在这里 —— iOS 侧走的是 INFOPLIST_KEY_ 那条路
-    # （见下面 settings），两处都写等于同一个键有两个来源。
     info:
       path: PendingNetIOS/Info.plist
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # 出口合规。这里**故意什么都不写** —— 三种写法都试过，只有「不写」能过：
-        #
-        #   false —— 假申报。本 App 内嵌 sing-box(Libbox)，自己实现了 shadowsocks /
-        #            VMess / TLS 这些加密协议，不属于「只用系统 HTTPS」那类豁免。
-        #   true  —— 上传前的服务端校验直接拒收：
-        #            「Invalid Export Compliance Code ... key value [] ... (90592)」。
-        #            苹果的意思是：既然申报了用非豁免加密，就得同时给出
-        #            ITSEncryptionExportComplianceCode（ERN 编号）。这个账号下
-        #            一份加密申报都还没有（/v1/appEncryptionDeclarations 是空的），
-        #            填不出这个码，于是 true 就是死路。
-        #   不写   —— 构建能传上去，然后在 App Store Connect 的 TestFlight 页面
-        #            按构建答一次出口合规问卷。这是现在唯一走得通的。
-        #
-        # 等主人办完出口合规手续拿到 ERN，再把下面两行一起加回来，问卷就不再弹：
-        #   ITSAppUsesNonExemptEncryption: true
-        #   ITSEncryptionExportComplianceCode: <ERN 编号>
-        # 只加第一行不加第二行 = 回到上面那个 90592，构建根本传不上去。
-        # 详见 docs/ios-testflight.md。
-        # 设置页那个「允许局域网访问」开关一打开，本机混合入站就从 127.0.0.1
-        # 换成 0.0.0.0，给同网段的电脑 / 电视当代理。iOS 14 起这属于「本地网络」
-        # 隐私范畴：没有这句话系统连授权弹窗都不弹，功能就是打开了也不通，
-        # 而且不报错。审核那边也会问这个功能凭什么要本地网络权限。
-        NSLocalNetworkUsageDescription: 打开「允许局域网访问」后，同一个网络里的电脑和电视可以把这台设备当作代理使用。
-        # 点一条 pendingnet:// 配对链接就唤起导入。
-        CFBundleURLTypes:
-          - CFBundleURLName: com.pendingname.pendingnet.pairing
-            CFBundleTypeRole: Viewer
-            CFBundleURLSchemes:
-              - pendingnet
-              - pendingnetm
     entitlements:
       path: PendingNetIOS/PendingNetIOS.entitlements
       properties:
         com.apple.developer.networking.networkextension:
-          - packet-tunnel-provider
-        com.apple.security.application-groups:
-          - group.com.pendingname.pendingnet
-        # 已配对 VPS 与设备令牌在 Mac 与 iPhone 之间同步：键值存储标识和
-        # 钥匙串共享组两端必须**逐字相同**。两端的 bundle id 现在都是
-        # com.pendingname.pendingnet（2026-08-08 把 macOS 从 net.pending.PendingNet
-        # 归一过来），仍然写字面量而不是 $(CFBundleIdentifier)：这两个值是
-        # 「共享组的名字」，哪天某一端的 bundle id 再变，也不该跟着变——跟着变
-        # 就等于换了一把钥匙，两端立刻互相读不到。
+          - relay
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)com.pendingname.pendingnet
         keychain-access-groups:
           - $(AppIdentifierPrefix)com.pendingname.pendingnet
@@ -133,23 +47,10 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
         TARGETED_DEVICE_FAMILY: "1,2"
-        # 方向要显式写出来。不写的话运行时行为不变（系统默认就是这几个），
-        # 但构建时 validationUtility 会警告「支持 iPad 就得支持全部方向」，
-        # 而这条在提交时会升级成退回。写的就是 Xcode 模板的那一套默认值，
-        # 所以对 App 的实际表现是零改动。
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
     dependencies:
-      - package: SBTallyCore
-        product: SBTallyCore
-      - target: PendingNetPacketTunnel
-        embed: true
-      # 主 App 也要链接 Libbox：协议手选与测速走 libbox command client
-      # 连扩展里的 command server（不重启隧道），客户端代码跑在 App 进程里。
-      - framework: Vendor/Libbox.xcframework
-        embed: false
-      - sdk: libresolv.tbd
-      - sdk: UIKit.framework
+      - sdk: NetworkExtension.framework
     postBuildScripts:
       - name: Verify bundled version
         inputFiles:
@@ -162,40 +63,19 @@ targets:
             echo "error: bundled version $actual_version ($actual_build) does not match build settings $MARKETING_VERSION ($CURRENT_PROJECT_VERSION)" >&2
             exit 1
           fi
-  PendingNetHelper:
-    type: tool
-    platform: macOS
-    sources:
-      - path: PendingNetHelper
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.pendingname.pendingnet.helper
-        PRODUCT_NAME: PendingNetHelper
-      # Release 包同时服务 Apple Silicon 和 Intel。只给主 App 设 ARCHS 不够：
-      # helper 是独立 Mach-O，漏掉它会得到一个“App 能启动、切到 TUN 才失败”的
-      # 半通用包。
-      configs:
-        Release:
-          ARCHS: "arm64 x86_64"
-          ONLY_ACTIVE_ARCH: "NO"
-    dependencies:
-      - package: SBTallyCore
-        product: SBTallyCore
   PendingNet:
     type: application
     platform: macOS
     sources:
-      - path: SBTally
-      - path: PendingUI
-      - path: PendingNetHelper/HelperProtocol.swift
+      - path: Relay
+      - path: SBTallyCore/Sources/SBTallyCore/PendingNetRelayConfiguration.swift
+      - path: PendingNetIOS/PrivacyInfo.xcprivacy
       - path: PendingNet.icon
-    # 与 iOS 端逐字相同的两把钥匙 —— 已配对 VPS 走 iCloud 键值存储，设备令牌
-    # 走共享钥匙串组。注意：这两项是「受限 entitlement」，必须由描述文件背书，
-    # 光靠 codesign 签进去不算数（见 scripts/sign-macos-development.sh）。
-    # 本地 ad-hoc 构建两项都不生效，App 自动退回纯本地存储。
     entitlements:
       path: SBTally/PendingNet.entitlements
       properties:
+        com.apple.developer.networking.networkextension:
+          - relay
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)com.pendingname.pendingnet
         keychain-access-groups:
           - $(AppIdentifierPrefix)com.pendingname.pendingnet
@@ -205,13 +85,6 @@ targets:
         CFBundleDisplayName: PendingNet
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # 点一条 pendingnet:// 配对链接就唤起导入。
-        CFBundleURLTypes:
-          - CFBundleURLName: com.pendingname.pendingnet.pairing
-            CFBundleTypeRole: Viewer
-            CFBundleURLSchemes:
-              - pendingnet
-              - pendingnetm
         SUFeedURL: $(PENDINGNET_UPDATE_FEED_URL)
         SUPublicEDKey: iVYT89UTxhljv5zkk6Si7C1TFOZJPUFmb/ysQufwHGY=
         SUEnableAutomaticChecks: true
@@ -221,63 +94,19 @@ targets:
         SUEnableSystemProfiling: false
     settings:
       base:
-        # 和 iOS target 逐字相同 —— 苹果的 App ID 本来就是跨平台的一份，两端同
-        # 一个 id 才能不写死地共用 iCloud 键值存储与钥匙串组。2026-08-08 从
-        # net.pending.PendingNet 改过来，迁移事项见 docs/macos-updates.md。
         PRODUCT_BUNDLE_IDENTIFIER: com.pendingname.pendingnet
         PRODUCT_NAME: PendingNet
-        # 分层 .icon（Icon Composer）：macOS 26 由系统上圆角/高光/投影，
-        # actool 顺带产出传统 .icns 兜底老系统。见 scripts/make-app-icon.py。
         ASSETCATALOG_COMPILER_APPICON_NAME: PendingNet
         MARKETING_VERSION: 0.3.46
         CURRENT_PROJECT_VERSION: 348
         PENDINGNET_UPDATE_FEED_URL: https://updates.pendingname.com/pendingnet/appcast.xml
-        # 发布仍是 Developer ID + 手工 codesign（构建时 CODE_SIGNING_ALLOWED=NO），
-        # 这里补 team 是为了能在门户/Xcode 侧给这个 App ID 配 iCloud 与钥匙串共享。
         DEVELOPMENT_TEAM: M42BKJN82S
-        # 这个 target 从来不由 Xcode 签名 —— 构建完一律交给
-        # scripts/sign-macos-development.sh（本地 ad-hoc / 发布 Developer ID +
-        # 描述文件）。不显式关掉的话，自从 app 带上 iCloud 与钥匙串共享
-        # entitlement，自动签名会去找一份含 iCloud 能力的 Mac 描述文件，
-        # README 里那条最普通的 `xcodebuild ... -scheme PendingNet build`
-        # 就直接失败——而发布路径因为一直显式传 CODE_SIGNING_ALLOWED=NO，
-        # 反而看不出问题。
-        CODE_SIGNING_ALLOWED: "NO"
-      # 发布产物必须是 universal2；包内 helper / Go 工具也分别有同样的约束或
-      # 跟随这个 ARCHS 构建（见 PendingNetHelper target 与 embed-*.sh）。
+        CODE_SIGN_STYLE: Automatic
       configs:
         Release:
           ARCHS: "arm64 x86_64"
           ONLY_ACTIVE_ARCH: "NO"
     dependencies:
-      - package: SBTallyCore
-        product: SBTallyCore
+      - sdk: NetworkExtension.framework
       - package: Sparkle
         product: Sparkle
-      - target: PendingNetHelper
-        embed: false
-    postBuildScripts:
-      - name: Embed helper + daemon plist
-        script: |
-          APP="$BUILT_PRODUCTS_DIR/$PRODUCT_NAME.app"
-          # 先清空再拷：这个目录是脚本自己堆出来的，增量构建不会替我们删东西。
-          # bundle id 改名那次就撞上了 —— 旧的 net.pending.* plist 还躺在里面，
-          # 一个 app 包里出现两个后台服务声明。
-          rm -rf "$APP/Contents/Library/LaunchDaemons"
-          mkdir -p "$APP/Contents/Library/LaunchDaemons" "$APP/Contents/MacOS"
-          cp "$BUILT_PRODUCTS_DIR/PendingNetHelper" "$APP/Contents/MacOS/"
-          cp "$SRCROOT/PendingNetHelper/com.pendingname.pendingnet.helper.plist" "$APP/Contents/Library/LaunchDaemons/"
-      # 统计程序（sbtally）跟着 App 走。从前它只可能来自手工跑过 deploy/install.sh
-      # 的机器上的 /usr/local/bin —— 于是新用户装完 App，统计页永远是空的，界面上
-      # 也没有任何地方能把它装上。这里现编现放，签名由 scripts/sign-macos-development.sh
-      # 接手（它在 Contents/MacOS 里，和特权 helper 同一条路子）。
-      - name: Embed sbtally
-        script: |
-          exec "$SRCROOT/../scripts/embed-sbtally.sh"
-      # 代理引擎（sing-box）跟着 App 走。从前它只可能来自机器上自己 brew 装的那份
-      # ——于是任何一台新电脑装完 App 一连接就报「找不到 sing-box」，而 PendingNet
-      # 是配合 VPS 用的独立客户端，不是 sing-box 的图形外壳。这里从源码现编现放，
-      # 签名由 scripts/sign-macos-development.sh 接手（和 helper、sbtally 同一条路子）。
-      - name: Embed sing-box
-        script: |
-          exec "$SRCROOT/../scripts/embed-singbox.sh"

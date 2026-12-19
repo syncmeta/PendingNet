@@ -1,0 +1,31 @@
+[Unit]
+Description=PendingNet Network Relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+LogsDirectory=pendingnet-relay
+LogsDirectoryMode=0700
+UMask=0077
+LoadCredential=relay.json:/etc/pendingnet-relay/relay.json
+LoadCredential=cert.pem:/etc/pendingnet-relay/cert.pem
+LoadCredential=key.pem:/etc/pendingnet-relay/key.pem
+ExecStart=/opt/pendingnet-envoy/envoy --disable-hot-restart --concurrency 1 --log-level error -c %d/relay.json
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LimitNOFILE=32768
+MemoryMax=384M
+# Deny local networks and metadata endpoints. Allow the systemd-resolved stub.
+IPAddressDeny=localhost link-local 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7 0.0.0.0/8 multicast
+IPAddressAllow=127.0.0.53
+
+[Install]
+WantedBy=multi-user.target

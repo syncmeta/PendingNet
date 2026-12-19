@@ -1,0 +1,10 @@
+[Unit]
+Description=Compact PendingNet relay traffic counters
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pendingnet-traffic --compact
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes

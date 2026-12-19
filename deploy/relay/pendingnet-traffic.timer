@@ -1,0 +1,9 @@
+[Unit]
+Description=Periodic PendingNet traffic accounting
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target

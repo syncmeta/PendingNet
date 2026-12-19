@@ -1,5 +1,7 @@
 # PendingNet macOS 更新发布
 
+> 中继版构建以 [当前说明](../README.md) 和构建脚本为准。签名需包含 relay 权限。下文涉及隧道扩展、Libbox、统计器和特权助手的步骤仅适用于旧版。
+
 PendingNet 0.3.9 起使用 Sparkle 2。更新链包含四层：HTTPS 传输、签名 appcast、EdDSA 更新包签名、Apple Developer ID + notarization。任何一层失败都不安装更新。
 
 三产品统一策略：自动检查开、自动安装关（`SUAutomaticallyUpdate: false`）——发现新版弹窗，装不装由人点。PendingBot / PendingCrew 的发布脚本在 PendingBot 仓 `scripts/release/`，其中 `publish-macos-update-r2.sh` 与本仓那份必须逐字节一致（对方构建脚本发布前校验 sha256）。
