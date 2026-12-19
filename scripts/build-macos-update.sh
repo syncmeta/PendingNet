@@ -1,5 +1,5 @@
 #!/bin/sh
-# 用法: PENDING_NOTARY_PROFILE=<notarytool profile> \
+# 用法: [PENDING_NOTARY_PROFILE=<notarytool profile>] [PENDINGNET_RELEASE_REF=<Git ref>] \
 #       PENDINGNET_PROVISION_PROFILE=<Developer ID 描述文件.provisionprofile> \
 #       [PENDING_PUBLISH_R2=1] scripts/build-macos-update.sh
 #
@@ -27,10 +27,25 @@ app_name=PendingNet
 # bundle id。2026-08-08 归一 bundle id 时故意没跟着改：改了就取不到私钥，直接发
 # 不了版。真要改名得先把钥匙串里那条 item 一起改，且只影响这一台发布机。
 key_account=net.pending.PendingNet
-: "${PENDING_NOTARY_PROFILE:?set the notarytool Keychain profile}"
 
 # shellcheck disable=SC1007  # CDPATH= 是清空它，不是笔误
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+source_ref=$(git -C "$root" rev-parse --verify "${PENDINGNET_RELEASE_REF:-main}^{commit}")
+if [ -n "${PENDING_NOTARY_PROFILE:-}" ]; then
+  set -- --keychain-profile "$PENDING_NOTARY_PROFILE"
+else
+  key_id=${PENDINGNET_ASC_KEY_ID:-9PS6Y7K4X9}
+  key_path="$HOME/.appstoreconnect/private_keys/AuthKey_$key_id.p8"
+  issuer=${PENDINGNET_ASC_ISSUER_ID:-}
+  if [ -z "$issuer" ] && [ -r "$HOME/.appstoreconnect/issuer_id" ]; then
+    issuer=$(tr -d '[:space:]' < "$HOME/.appstoreconnect/issuer_id")
+  fi
+  if [ ! -r "$key_path" ] || [ -z "$issuer" ]; then
+    echo "请设置 PENDING_NOTARY_PROFILE 或配置 App Store Connect 团队 API 密钥" >&2
+    exit 2
+  fi
+  set -- --key "$key_path" --key-id "$key_id" --issuer "$issuer"
+fi
 feed_url="https://updates.pendingname.com/$product/appcast.xml"
 download_prefix="https://updates.pendingname.com/$product/"
 sibling="$root/../PendingBot/dev"
@@ -47,9 +62,9 @@ if [ -f "$pb_pub" ]; then
   fi
 fi
 
-# 干净快照：钉 main HEAD，构建不受工作区脏状态影响
+# 干净快照：默认构建 main，也可显式选择待发布的提交。
 snap=$(mktemp -d "/tmp/$product-release.XXXXXX")
-git -C "$root" worktree add --detach "$snap/src" main
+git -C "$root" worktree add --detach "$snap/src" "$source_ref"
 cleanup() {
   git -C "$root" worktree remove --force "$snap/src" 2>/dev/null || true
   git -C "$root" worktree prune
@@ -150,7 +165,7 @@ fi
 "$snap/src/scripts/verify-rpath-resolvable.sh" "$app" "$app_name"
 
 /usr/bin/ditto -c -k --keepParent "$app" "$archive"
-xcrun notarytool submit "$archive" --keychain-profile "$PENDING_NOTARY_PROFILE" --wait
+xcrun notarytool submit "$archive" "$@" --wait
 xcrun stapler staple "$app"
 /usr/bin/ditto -c -k --keepParent "$app" "$archive"
 
@@ -161,7 +176,7 @@ test -x "$gen"
 codesign --verify --deep --strict --verbose=2 "$app"
 xcrun stapler validate "$app"
 spctl -a -vvv -t install "$app"
-git -C "$root" tag "$product/v$version" main 2>/dev/null \
+git -C "$root" tag "$product/v$version" "$source_ref" 2>/dev/null \
   || echo "tag $product/v$version 已存在，沿用"
 echo "Update ready: $archive"
 

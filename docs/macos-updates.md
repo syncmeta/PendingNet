@@ -13,7 +13,7 @@ PendingNet 0.3.9 起使用 Sparkle 2。更新链包含四层：HTTPS 传输、�
    （这个 account 名是 2026-08-08 bundle id 归一时**故意**留下的旧名字 —— 它只是本机钥匙串里一条 item 的名字，改了就取不到私钥、直接发不了版。见 `scripts/build-macos-update.sh`。）
 3. 使用 `xcrun notarytool store-credentials` 创建专用 Keychain profile。Apple ID 的 app-specific password 不进入脚本或仓库。
 4. 记录发布参数（2026-08-06 与 PendingBot 单仓收口成同一套名字，旧的 `PENDINGNET_*` 前缀已废弃）：
-   - `PENDING_NOTARY_PROFILE`：notarytool Keychain profile（必填）
+   - `PENDING_NOTARY_PROFILE`：notarytool Keychain profile。未设置时使用已有的 App Store Connect 团队 API 密钥。
    - `PENDING_PUBLISH_R2=1`：公证成功后发布到 R2；未设置时只在本地生成发布物
    - `PENDING_SIGN_IDENTITY`：可选，覆盖默认的 Developer ID 签名身份
    - `PENDING_UPDATES_WRANGLER`：可选。本仓没装 node 依赖，脚本默认回落到相邻
